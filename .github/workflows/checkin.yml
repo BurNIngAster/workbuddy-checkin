@@ -1,9 +1,11 @@
 name: WorkBuddy 每日自动签到
 
 # ─────────────────────────────────────────────────────────────
-#  WorkBuddy「Buddy 加油站」每日签到 · GitHub Actions 版
-#  原理：从仓库 Secrets 读取凭据，直接调用官方签到接口
+#  WorkBuddy「Buddy 加油站」每日签到 + 派猫猫旅行 · GitHub Actions 版
+#  原理：从仓库 Secrets 读取凭据，直接调用官方接口
 #       （接口直签，无需 GUI，无需本机常驻）
+#  签到：/v2/billing/meter/*  （域名取 WB_DOMAIN）
+#  旅行：/activity/growth/buddy/travel/{status,claim,depart}（域名固定 www.workbuddy.cn，不带 /v2）
 #  凭据（长效令牌优先，适配客户端 5.6.2+）：
 #    WB_REFRESH_TOKEN — 长效令牌，每次运行先向插件网关换取接口令牌（推荐）
 #    WB_ACCESS_TOKEN  — 短效接口令牌直通（兼容 5.5.x 及更早 / 未加密登录态）
@@ -100,6 +102,24 @@ jobs:
           set -e
           echo "checkin_exit_code=$rc" >> "$GITHUB_OUTPUT"
           exit $rc
+
+      - name: 派猫猫旅行
+        id: travel
+        # 旅行是附加能力：任何失败都不影响签到结论，结果在下方摘要单独呈现
+        continue-on-error: true
+        run: |
+          ARGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.check_only }}" = "true" ]; then
+            ARGS="--check-only"
+          fi
+          python scripts/workbuddy_travel.py $ARGS | tee travel_result.json
+
+      - name: 输出旅行摘要
+        if: always()
+        run: |
+          if [ -f travel_result.json ]; then
+            python scripts/workbuddy_travel.py --summary travel_result.json >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: 输出运行摘要
         if: always()
